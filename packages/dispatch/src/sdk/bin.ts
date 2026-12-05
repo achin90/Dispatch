@@ -11,9 +11,19 @@ let resolved: Promise<string | undefined> | undefined
  * the CLI binary from `@anthropic-ai/claude-agent-sdk-<os>-<arch>` (`import bin from "<abs>" with
  * { type: "file" }`). The SDK cannot spawn from `$bunfs`, so the binary is extracted to a real path.
  * In dev the module is absent and the SDK finds the platform package in node_modules itself.
+ *
+ * The extracted copy lives in /tmp, which macOS and cleanup tools prune, so a long-running service
+ * re-extracts when the cached path has disappeared.
  */
-export function resolveClaudeBin() {
-  resolved ??= import(
+export async function resolveClaudeBin() {
+  const bin = await (resolved ??= extract())
+  if (!bin || (await Bun.file(bin).exists())) return bin
+  resolved = extract()
+  return resolved
+}
+
+function extract() {
+  return import(
     // @ts-ignore generated at build time; absent in dev
     "./bin.gen.ts"
   ).then(
@@ -21,5 +31,4 @@ export function resolveClaudeBin() {
       typeof module.default === "string" ? extractFromBunfs(module.default) : undefined,
     () => undefined,
   )
-  return resolved
 }
