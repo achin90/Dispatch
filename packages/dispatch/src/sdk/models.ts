@@ -25,7 +25,7 @@ export interface Definition {
  *
  * Every Opus entry that claims a 1M window carries the `[1m]` suffix: the suffix is the
  * opt-in, and a bare id makes the CLI report a 200k window and auto-compact early.
- * Sonnet 5 and Fable 5.2 are native 1M and take a bare id.
+ * Sonnet 5, Sonnet 5.6 and Fable 5.2 are native 1M and take a bare id.
  */
 export const definitions: Readonly<Record<string, Definition>> = {
   default: {
@@ -54,6 +54,24 @@ export const definitions: Readonly<Record<string, Definition>> = {
     description: "Most capable for complex work",
     reasoning: true,
     catalog: "claude-opus-5-5",
+  },
+  "opus-5-6": {
+    resolves: "claude-opus-5-6[1m]",
+    name: "Opus 5.6",
+    context: 1_000_000,
+    output: 64_000,
+    description: "Latest Opus for complex work",
+    reasoning: true,
+    catalog: "claude-opus-5-6",
+  },
+  "sonnet-5-6": {
+    resolves: "claude-sonnet-5-6",
+    name: "Sonnet 5.6",
+    context: 1_000_000,
+    output: 64_000,
+    description: "Latest Sonnet for everyday tasks",
+    reasoning: true,
+    catalog: "claude-sonnet-5-6",
   },
   "opus-4-6[1m]": {
     resolves: "claude-opus-4-6[1m]",
