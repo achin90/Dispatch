@@ -40,7 +40,7 @@ registration points, each marked `// Dispatch:`.
 Defined in `src/rpc/definition.ts` (Standard Schema, imports only `effect` and `@opencode/schema`, so
 the TUI may import it). Methods mirror the v1 `/experimental/*` dashboard routes:
 `gitRepos.list`, `github.status|pr|createPr|mergePr`, `worktree.info|diff|diffstat`,
-`session.lastResponse`, `mcp.health`, plus `usage.get`. `directory`/`cwd` inputs default to the request's Location.
+`session.lastResponse`, `mcp.health`, plus `usage.get` and `diff.walkthrough`. `directory`/`cwd` inputs default to the request's Location.
 
 Calling it from the TUI (promise client, `client.api`):
 
@@ -60,6 +60,12 @@ extra usage and the local "what's contributing" scan. It spawns a `claude` proce
 sends a message, so it costs nothing, and calls the SDK's experimental
 `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET()`; keep that call in `sdk/usage.ts` so an
 SDK rename is a one-line fix. Failures come back as `{ error }`.
+
+`diff.walkthrough` (`src/rpc/walkthrough.ts`) backs the diff viewer's walkthrough key: the TUI sends
+the files it is showing and one tool-free `query()` on `fable-5-2` (5 min) groups them into parts with
+a title and summary. The model sees only the patches, not the repo. Generated and oversized patches
+are listed by name; the reply is matched back to the diff (unknown paths dropped, unplaced files in
+a closing "Other changes" part) and cached in memory by prompt. Failures come back as `{ error }`.
 
 `session.lastResponse` reads the Session through the global store, so any Location can answer it.
 Short replies (≤3 lines, ≤300 chars) are returned raw; longer ones are summarized with a one-turn

@@ -871,6 +871,151 @@ test.each([undefined, "Binary files a/assets/preview.png and b/assets/preview.pn
   },
 )
 
+// Dispatch: the walkthrough groups the diff into parts.
+test("the walkthrough shows one part at a time under its title and summary", async () => {
+  const viewer = await renderDiffViewer(
+    [
+      { ...hunkDiff[0], file: "a-first.txt" },
+      { ...hunkDiff[0], file: "b-second.txt" },
+      { ...hunkDiff[0], file: "c-third.txt" },
+    ],
+    {
+      width: 160,
+      height: 40,
+      walkthrough: {
+        parts: [
+          { title: "Teach the thing", summary: "It now does the thing.", files: ["c-third.txt", "a-first.txt"] },
+          { title: "Document the thing", summary: "The docs say so.", files: ["b-second.txt"] },
+        ],
+      },
+    },
+  )
+  try {
+    await viewer.app.waitForFrame((frame) => frame.includes("b-second.txt"))
+    expect(viewer.commands.get("diff.next_part")!.enabled).toBeDefined()
+    viewer.commands.get("diff.walkthrough")!.run()
+    await viewer.app.waitForFrame((frame) => frame.includes("Part 1 of 2"))
+    const first = viewer.app.captureCharFrame()
+    expect(first).toContain("Teach the thing")
+    expect(first).toContain("It now does the thing.")
+    expect(first).toMatch(/Part 1 of 2.*0\/2/)
+    const patches = findScrollBox(viewer.app.renderer.root)!
+    const visible = () => ["a-first.txt", "b-second.txt", "c-third.txt"].filter((name) => hasText(patches, name))
+    // The part's own reading order, not the tree's.
+    expect(visible()).toEqual(["a-first.txt", "c-third.txt"])
+    expect(first.indexOf("c-third.txt", first.indexOf("Teach the thing"))).toBeLessThan(
+      first.lastIndexOf("a-first.txt"),
+    )
+    viewer.commands.get("diff.mark_reviewed")!.run()
+    await viewer.app.waitForFrame((frame) => /Part 1 of 2.*1\/2/.test(frame))
+    viewer.commands.get("diff.next_part")!.run()
+    await viewer.app.waitForFrame((frame) => frame.includes("Part 2 of 2"))
+    expect(viewer.app.captureCharFrame()).toContain("Document the thing")
+    expect(visible()).toEqual(["b-second.txt"])
+    viewer.commands.get("diff.previous_part")!.run()
+    // Reviewed marks survive a part switch.
+    await viewer.app.waitForFrame((frame) => /Part 1 of 2.*1\/2/.test(frame))
+    viewer.commands.get("diff.walkthrough")!.run()
+    await viewer.app.waitForFrame((frame) => !frame.includes("Part 1 of 2"))
+    expect(visible()).toEqual(["a-first.txt", "b-second.txt", "c-third.txt"])
+  } finally {
+    viewer.app.renderer.destroy()
+  }
+})
+
+test("hiding the walkthrough keeps it, and a tree click opens the part that holds the file", async () => {
+  let requests = 0
+  const viewer = await renderDiffViewer(
+    [
+      { ...hunkDiff[0], file: "a-first.txt" },
+      { ...hunkDiff[0], file: "b-second.txt" },
+    ],
+    {
+      width: 160,
+      height: 40,
+      walkthrough: () => {
+        requests++
+        return {
+          parts: [
+            { title: "Teach the thing", summary: "It now does the thing.", files: ["a-first.txt"] },
+            { title: "Document the thing", summary: "The docs say so.", files: ["b-second.txt"] },
+          ],
+        }
+      },
+    },
+  )
+  try {
+    await viewer.app.waitForFrame((frame) => frame.includes("b-second.txt"))
+    viewer.commands.get("diff.walkthrough")!.run()
+    await viewer.app.waitForFrame((frame) => frame.includes("Part 1 of 2"))
+    const row = viewer.app.renderer.root.findDescendantById("diff-file-row-1")!
+    await viewer.app.mockMouse.click(row.x + 2, row.y)
+    await viewer.app.waitForFrame((frame) => frame.includes("Part 2 of 2"))
+    await viewer.app.flush()
+    expect(viewer.app.renderer.root.findDescendantById("diff-file-header-1")).toBeDefined()
+    expect(viewer.app.renderer.root.findDescendantById("diff-file-header-0")).toBeUndefined()
+    expect(viewer.app.captureCharFrame()).toContain("const first")
+    viewer.commands.get("diff.walkthrough")!.run()
+    await viewer.app.waitForFrame((frame) => !frame.includes("Part 2 of 2"))
+    viewer.commands.get("diff.walkthrough")!.run()
+    // Back on the part it was hidden at, without asking the model again.
+    await viewer.app.waitForFrame((frame) => frame.includes("Part 2 of 2"))
+    expect(requests).toBe(1)
+  } finally {
+    viewer.app.renderer.destroy()
+  }
+})
+
+test("the walkthrough header fits the compact layout", async () => {
+  const viewer = await renderDiffViewer([{ ...hunkDiff[0], file: "a-first.txt" }], {
+    width: 60,
+    height: 30,
+    walkthrough: {
+      parts: [
+        {
+          title: "Teach the thing",
+          summary: "It now does the thing, and this sentence is long enough that it has to wrap onto a second row.",
+          files: ["a-first.txt"],
+        },
+      ],
+    },
+  })
+  try {
+    await viewer.app.waitForFrame((frame) => frame.includes("a-first.txt"))
+    viewer.commands.get("diff.walkthrough")!.run()
+    await viewer.app.waitForFrame((frame) => frame.includes("Part 1 of 1"))
+    const frame = viewer.app.captureCharFrame()
+    const header = viewer.app.renderer.root.findDescendantById("diff-walkthrough-header")!
+    const rows = frame.split("\n")
+    // The header text lines up with the card text below it.
+    expect(rows[header.y]!.indexOf("h Part")).toBe(rows.find((row) => row.includes("a-first.txt"))!.indexOf("a-first"))
+    expect(header.height).toBeGreaterThanOrEqual(5)
+    expect(frame).toContain("second row.")
+    expect(frame).toContain("const first")
+    expect(frame.split("\n").findIndex((row) => row.includes("a-first.txt"))).toBeGreaterThan(
+      header.y + header.height - 1,
+    )
+  } finally {
+    viewer.app.renderer.destroy()
+  }
+})
+
+test("a failed walkthrough says so and leaves the diff as it was", async () => {
+  const viewer = await renderDiffViewer([{ ...hunkDiff[0], file: "a-first.txt" }], {
+    width: 160,
+    height: 30,
+    walkthrough: { error: "Could not generate the walkthrough with Claude" },
+  })
+  try {
+    await viewer.app.waitForFrame((frame) => frame.includes("a-first.txt"))
+    viewer.commands.get("diff.walkthrough")!.run()
+    await viewer.app.waitForFrame((frame) => frame.includes("Could not generate the walkthrough with Claude"))
+    expect(viewer.app.captureCharFrame()).toContain("const first")
+  } finally {
+    viewer.app.renderer.destroy()
+  }
+})
+
 async function chooseSource(viewer: Awaited<ReturnType<typeof renderDiffViewer>>, index: number, key = "d") {
   viewer.app.mockInput.pressKey(key)
   await viewer.app.waitForFrame((frame) => /Diff source\s+esc/.test(frame))
@@ -1969,6 +2114,7 @@ async function renderDiffViewer(
     diffResponse?: (url: URL) => Promise<Response>
     branchesResponse?: (url: URL) => Promise<Response>
     state?: string
+    walkthrough?: unknown | (() => unknown)
   } = {},
 ) {
   const commands = new Map<string, KeymapCommand>()
@@ -2004,6 +2150,8 @@ async function renderDiffViewer(
         options.readImage ? (await options.readImage(file, request.signal)).slice() : diffImageFixture,
       )
     }
+    if (url.pathname === "/api/rpc/dispatch/diff.walkthrough")
+      return json({ output: typeof options.walkthrough === "function" ? options.walkthrough() : options.walkthrough })
     if (url.pathname === "/api/vcs/base") {
       baseRequests.push(url)
       return options.baseResponse
@@ -2419,6 +2567,13 @@ test("file navigation and review still work after a virtualized patch", async ()
     viewer.app.renderer.destroy()
   }
 })
+
+function hasText(root: Renderable, value: string): boolean {
+  return (
+    root.getChildren().some((child) => hasText(child, value)) ||
+    ("plainText" in root && typeof root.plainText === "string" && root.plainText.includes(value))
+  )
+}
 
 function findScrollBox(root: Renderable, patches = true): ScrollBoxRenderable | undefined {
   const node = root.findDescendantById(patches ? "diff-patches" : "diff-files")

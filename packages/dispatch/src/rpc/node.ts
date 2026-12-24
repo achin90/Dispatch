@@ -22,6 +22,7 @@ import { DispatchRpc } from "./definition.js"
 import { DispatchGit } from "./git.js"
 import { DispatchGitHub } from "./github.js"
 import { DispatchLastResponse } from "./last-response.js"
+import { DispatchWalkthrough } from "./walkthrough.js"
 
 /**
  * Registers the `dispatch` RPC in every Location. It is a location node rather than a `define()`
@@ -87,6 +88,12 @@ const layer = Layer.effectDiscard(
         "worktree.diff": (input) => DispatchGit.diff(directory(input)),
         "worktree.diffstat": (input) => DispatchGit.diffstat(directory(input)),
         "session.lastResponse": (input) => lastResponse(SessionSchema.ID.make(input.sessionID)),
+        "diff.walkthrough": (input) =>
+          SdkEnv.apiKey(integrations).pipe(
+            Effect.flatMap((key) => DispatchWalkthrough.generate(input.files, key)),
+            Effect.tapError((cause) => Effect.logWarning("diff walkthrough failed", { cause })),
+            Effect.orElseSucceed(() => ({ error: "Could not generate the walkthrough with Claude" })),
+          ),
         "mcp.health": () =>
           mcp.health().pipe(
             Effect.tap((results) =>

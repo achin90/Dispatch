@@ -73,6 +73,14 @@ export const Usage = Schema.Struct({
 })
 export type Usage = typeof Usage.Type
 
+/** One part of a diff walkthrough: files grouped by what the change does, see `rpc/walkthrough.ts`. */
+export const WalkthroughPart = Schema.Struct({
+  title: Schema.String,
+  summary: Schema.String,
+  files: Schema.Array(Schema.String),
+})
+export type WalkthroughPart = typeof WalkthroughPart.Type
+
 /**
  * Dispatch's server API (the v1 `/experimental/*` dashboard routes). Call it at
  * `POST /api/rpc/dispatch/<method>` with `{ input }`; the Location comes from `?location[directory]=`
@@ -117,6 +125,23 @@ export const Definition = Rpc.define({
     "session.lastResponse": {
       input: portable(Schema.Struct({ sessionID: Schema.String })),
       output: portable(Schema.Struct({ text: Schema.String, summary: Schema.Boolean })),
+    },
+    /** Groups the diff the viewer is showing into parts with a title and a plain summary. */
+    "diff.walkthrough": {
+      input: portable(
+        Schema.Struct({
+          files: Schema.Array(
+            Schema.Struct({
+              file: Schema.String,
+              status: Schema.Literals(["added", "deleted", "modified"]),
+              additions: Schema.Number,
+              deletions: Schema.Number,
+              patch: optional(Schema.String),
+            }),
+          ),
+        }),
+      ),
+      output: portable(Schema.Union([Schema.Struct({ parts: Schema.Array(WalkthroughPart) }), CreateError])),
     },
     "mcp.health": { input: Empty, output: portable(Schema.Boolean) },
     /** Claude subscription plan limits, as the CLI's `/usage` shows them. */

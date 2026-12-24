@@ -87,6 +87,10 @@ export const Definitions = {
   "diff.toggle_view": keybind("v", "Toggle diff viewer split or unified view"),
   "diff.toggle_fullscreen": keybind("f", "Toggle diff viewer full screen"),
   "diff.mark_reviewed": keybind("m", "Toggle selected diff file reviewed"),
+  // Dispatch: the model-written walkthrough groups the diff into parts.
+  "diff.walkthrough": keybind("t", "Toggle diff walkthrough"),
+  "diff.next_part": keybind("l,right", "Next walkthrough part"),
+  "diff.previous_part": keybind("h,left", "Previous walkthrough part"),
   "diff.help": keybind("?,shift+?,shift+/", "Show more diff viewer shortcuts"),
 
   "prompt.editor": keybind("<leader>e", "Open external editor"),

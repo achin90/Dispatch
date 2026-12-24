@@ -63,6 +63,20 @@ export type Usage = {
   readonly behaviors: { readonly day: UsageWindow; readonly week: UsageWindow } | null
 }
 
+export type WalkthroughPart = {
+  readonly title: string
+  readonly summary: string
+  readonly files: ReadonlyArray<string>
+}
+
+export type WalkthroughFile = {
+  readonly file: string
+  readonly status: "added" | "deleted" | "modified"
+  readonly additions: number
+  readonly deletions: number
+  readonly patch?: string
+}
+
 export type Methods = {
   "gitRepos.list": { input: { root?: string; query?: string }; output: { repos: string[] } }
   "github.status": { input: {}; output: { authenticated: boolean } }
@@ -76,6 +90,10 @@ export type Methods = {
   "worktree.diff": { input: { directory?: string }; output: { diff: string } }
   "worktree.diffstat": { input: { directory?: string }; output: DiffStat }
   "session.lastResponse": { input: { sessionID: string }; output: LastResponse }
+  "diff.walkthrough": {
+    input: { files: ReadonlyArray<WalkthroughFile> }
+    output: { parts: ReadonlyArray<WalkthroughPart> } | { error: string }
+  }
   "mcp.health": { input: {}; output: boolean }
   "usage.get": { input: {}; output: Usage | { error: string } }
   "migration.sync": { input: {}; output: string[] }

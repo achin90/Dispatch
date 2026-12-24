@@ -13,8 +13,21 @@ import {
 } from "@opentui/core"
 import { filetype } from "../../util/filetype"
 import { useRenderer, useTerminalDimensions } from "@opentui/solid"
-import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js"
 import { DiffViewerFileTree } from "./diff-viewer-file-tree"
+// Dispatch: the model-written walkthrough that groups the diff into parts.
+import { createDiffWalkthrough, DiffWalkthroughHeader } from "../dispatch/walkthrough"
 import { DiffFileMenu } from "./diff-viewer-file-menu"
 import { DiffViewerImage, isDiffImageFile } from "./diff-viewer-image"
 import { DIALOG_LIST_INSET, DialogHeader, DialogLayout } from "../../ui/dialog"
@@ -358,7 +371,16 @@ export function DiffViewerContent(props: {
   const [exhaustedFileIndex, setExhaustedFileIndex] = createSignal<number | undefined>()
   const [fileMenu, setFileMenu] = createSignal<FileMenuState>()
   const patchScrollAcceleration = createMemo(() => getScrollAcceleration(config.data))
-  const patchFileIndexes = createMemo(() => orderedPatchFileIndexes(flattenFileTree(fileTree())))
+  // Dispatch: a walkthrough shows one part at a time, in the order the part lists its files.
+  const walkthrough = createDiffWalkthrough({ context: props.context, files })
+  const patchFileIndexes = createMemo(() => {
+    const part = walkthrough.part()
+    if (!part) return orderedPatchFileIndexes(flattenFileTree(fileTree()))
+    return part.files.flatMap((name) => {
+      const index = files().findIndex((file) => file.file === name)
+      return index === -1 ? [] : [index]
+    })
+  })
   const helpShortcut = () => props.context.keymap.shortcuts("diff.help")[0]
   let scroll: ScrollBoxRenderable | undefined
   const patchNodeByFileIndex = new Map<number, BoxRenderable>()
@@ -530,6 +552,21 @@ export function DiffViewerContent(props: {
     })
   }
 
+  // Dispatch: each walkthrough part starts at its top; a selection from the last part would point outside it.
+  createEffect(
+    on(
+      walkthrough.part,
+      () => {
+        setPendingPatchScrollFileIndex(undefined)
+        setSelectedHunk(undefined)
+        setExhaustedFileIndex(undefined)
+        setSelectedFileIndex(singlePatch() ? firstPatchFileIndex() : undefined)
+        scrollSinglePatchToTop()
+      },
+      { defer: true },
+    ),
+  )
+
   const registerPatchNode = (fileIndex: number, element: BoxRenderable) => {
     patchNodeByFileIndex.set(fileIndex, element)
     if (pendingPatchScrollFileIndex() !== fileIndex) return
@@ -538,6 +575,13 @@ export function DiffViewerContent(props: {
 
   const clickFileTreeRow = (row: FileTreeRow) => {
     if (row.fileIndex !== undefined) {
+      // Dispatch: a file outside the walkthrough part on screen opens its part first.
+      const file = files()[row.fileIndex]?.file
+      if (file && walkthrough.reveal(file)) {
+        selectPatchFile(row.fileIndex)
+        scrollToPatchFileIndexAfterRender(row.fileIndex)
+        return
+      }
       jumpToFileIndex(row.fileIndex)
       return
     }
@@ -763,6 +807,27 @@ export function DiffViewerContent(props: {
         props.onPreferencesChange?.({ fullscreen: panel.presentation === "fullscreen" })
       },
     },
+    // Dispatch: walkthrough commands.
+    {
+      id: "diff.walkthrough",
+      title: "Toggle diff walkthrough",
+      group: "VCS",
+      run: () => walkthrough.toggle(),
+    },
+    {
+      id: "diff.next_part",
+      title: "Next walkthrough part",
+      group: "VCS",
+      enabled: () => walkthrough.part() !== undefined,
+      run: () => void walkthrough.move(1),
+    },
+    {
+      id: "diff.previous_part",
+      title: "Previous walkthrough part",
+      group: "VCS",
+      enabled: () => walkthrough.part() !== undefined,
+      run: () => void walkthrough.move(-1),
+    },
     {
       id: "diff.help",
       title: "Show more diff viewer shortcuts",
@@ -952,6 +1017,16 @@ export function DiffViewerContent(props: {
               </Show>
 
               <box flexGrow={1} minWidth={0} minHeight={0}>
+                {/* Dispatch: the walkthrough part's title and summary sit above its files. */}
+                <DiffWalkthroughHeader
+                  walkthrough={walkthrough}
+                  reviewed={reviewedFileNames()}
+                  inset={compact() ? 1 : inset()}
+                  keys={{
+                    previous: props.context.keymap.shortcuts("diff.previous_part")[0],
+                    next: props.context.keymap.shortcuts("diff.next_part")[0],
+                  }}
+                />
                 <box
                   id="diff-patch-top-edge"
                   marginLeft={inset()}
@@ -1235,6 +1310,9 @@ function DiffViewerHelpDialog(props: { context: Plugin.Context; single: boolean;
         },
         { shortcut: shortcut("diff.next_hunk", "diff.previous_hunk"), label: "Next / previous change" },
         { shortcut: () => "right-click", label: "File menu (heading or tree)" },
+        // Dispatch: walkthrough shortcuts.
+        { shortcut: shortcut("diff.walkthrough"), label: "Walkthrough on / off" },
+        { shortcut: shortcut("diff.previous_part", "diff.next_part"), label: "Previous / next part" },
       ],
     },
     {
