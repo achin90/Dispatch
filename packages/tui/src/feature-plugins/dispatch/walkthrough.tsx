@@ -140,10 +140,10 @@ export function DiffWalkthroughHeader(props: {
                   {part().files.filter((file) => props.reviewed.has(file)).length}/{part().files.length}
                 </text>
               </box>
-              <text fg={theme.text.base} attributes={TextAttributes.BOLD} wrapMode="word">
+              <text fg={theme.markdown.strong} attributes={TextAttributes.BOLD} wrapMode="word">
                 {part().title}
               </text>
-              <text fg={theme.text.muted} wrapMode="word">
+              <text fg={theme.text.base} wrapMode="word">
                 {part().summary}
               </text>
             </box>
